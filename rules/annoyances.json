@@ -1,0 +1,14 @@
+[
+  { "id": 5001, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||onesignal.com^", "resourceTypes": ["script", "sub_frame", "xmlhttprequest", "ping"] } },
+  { "id": 5002, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||pushcrew.com^", "resourceTypes": ["script", "xmlhttprequest", "ping"] } },
+  { "id": 5003, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||pushwoosh.com^", "resourceTypes": ["script", "xmlhttprequest", "ping"] } },
+  { "id": 5004, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||cookiebot.com^", "resourceTypes": ["script", "sub_frame", "xmlhttprequest"] } },
+  { "id": 5005, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||onetrust.com^", "resourceTypes": ["script", "sub_frame", "xmlhttprequest", "ping"] } },
+  { "id": 5006, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||quantcast.mgr.consensu.org^", "resourceTypes": ["script", "sub_frame", "xmlhttprequest"] } },
+  { "id": 5007, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||addthis.com^", "resourceTypes": ["script", "sub_frame", "image", "xmlhttprequest"] } },
+  { "id": 5008, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||sharethis.com^", "resourceTypes": ["script", "sub_frame", "image", "xmlhttprequest"] } },
+  { "id": 5009, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||sumome.com^", "resourceTypes": ["script", "sub_frame", "xmlhttprequest"] } },
+  { "id": 5010, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||optinmonster.com^", "resourceTypes": ["script", "sub_frame", "xmlhttprequest"] } },
+  { "id": 5011, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||privy.com/assets/", "resourceTypes": ["script", "xmlhttprequest"] } },
+  { "id": 5012, "priority": 1, "action": { "type": "block" }, "condition": { "urlFilter": "||klaviyo.com/onsite/js/", "resourceTypes": ["script", "xmlhttprequest"] } }
+]
