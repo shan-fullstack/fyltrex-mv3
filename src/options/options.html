@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fyltrex MV3 Settings</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <main class="container">
+    <header class="page-header">
+      <div>
+        <h1>Fyltrex MV3 Settings</h1>
+        <p class="lead">Manage allowlists, custom DNR domains, CSS selectors, and JSON backups.</p>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="btn secondary" id="exportBtn">Export JSON</button>
+        <label class="btn secondary file-btn">
+          Import JSON
+          <input type="file" id="importInput" accept=".json,application/json" hidden />
+        </label>
+        <button type="button" class="btn danger" id="resetAllBtn">Reset all</button>
+      </div>
+    </header>
+
+    <div class="toast" id="toast" hidden></div>
+
+    <section class="stats-row">
+      <div class="stat-box">
+        <span class="stat-num" id="statNetworkToday">0</span>
+        <span class="stat-lbl">Network today</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num" id="statCosmeticToday">0</span>
+        <span class="stat-lbl">Hidden today</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num" id="statHijackToday">0</span>
+        <span class="stat-lbl">Popups today</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-num" id="statTotal">0</span>
+        <span class="stat-lbl">All-time total</span>
+      </div>
+    </section>
+
+    <div class="grid-two">
+      <section class="panel">
+        <h2>Paused sites</h2>
+        <p class="panel-desc">Blocking stays off for these domains.</p>
+        <form class="inline-form" id="allowlistForm">
+          <input type="text" id="allowlistInput" placeholder="example.com" required />
+          <button type="submit" class="btn primary">Add</button>
+        </form>
+        <ul class="item-list" id="allowlistItems"></ul>
+      </section>
+
+      <section class="panel">
+        <h2>Custom blocked domains</h2>
+        <p class="panel-desc">Added as dynamic declarativeNetRequest block rules.</p>
+        <form class="inline-form" id="blocklistForm">
+          <input type="text" id="blocklistInput" placeholder="ads.example.net" required />
+          <button type="submit" class="btn primary">Block</button>
+        </form>
+        <ul class="item-list" id="blocklistItems"></ul>
+      </section>
+    </div>
+
+    <section class="panel">
+      <h2>Saved CSS selectors</h2>
+      <p class="panel-desc">Created via the popup element picker.</p>
+      <ul class="item-list" id="cosmeticItems"></ul>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Recent log</h2>
+          <p class="panel-desc">Last 60 events. Network match events only appear in unpacked Developer Mode.</p>
+        </div>
+        <button type="button" class="btn secondary" id="clearLogsBtn">Clear log</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Type</th>
+              <th>Domain</th>
+              <th>Detail</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="options.js"></script>
+</body>
+</html>

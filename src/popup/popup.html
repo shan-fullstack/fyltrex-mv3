@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fyltrex MV3</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="dot" id="statusDot"></span>
+        <div>
+          <h1 class="title">Fyltrex MV3</h1>
+          <p class="subtitle" id="currentDomain">Checking tab...</p>
+        </div>
+      </div>
+      <label class="switch" title="Global blocking">
+        <input type="checkbox" id="globalToggle" checked />
+        <span class="slider"></span>
+      </label>
+    </header>
+
+    <section class="hero">
+      <button type="button" class="power-btn" id="sitePowerBtn">
+        <span id="sitePowerLabel">Active</span>
+      </button>
+      <p class="status-note" id="statusNote">Filtering ads, trackers, and popups</p>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-value" id="tabNetworkCount">0</span>
+        <span class="stat-label">Network (tab)</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value" id="tabCosmeticCount">0</span>
+        <span class="stat-label">Hidden (tab)</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-value" id="tabHijackCount">0</span>
+        <span class="stat-label">Popups (tab)</span>
+      </div>
+      <div class="stat-card accent">
+        <span class="stat-value" id="totalAllTimeCount">0</span>
+        <span class="stat-label">Total</span>
+      </div>
+    </section>
+
+    <section class="controls">
+      <div class="control-row">
+        <div>
+          <span class="control-title">Cosmetic rules</span>
+          <span class="control-sub">Hide ad containers with CSS</span>
+        </div>
+        <label class="switch small">
+          <input type="checkbox" id="cosmeticToggle" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div>
+          <span class="control-title">Popup &amp; overlay guard</span>
+          <span class="control-sub">Block window.open traps</span>
+        </div>
+        <label class="switch small">
+          <input type="checkbox" id="hijackToggle" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div>
+          <span class="control-title">Annoyances list</span>
+          <span class="control-sub">Push prompts and cookie widgets</span>
+        </div>
+        <label class="switch small">
+          <input type="checkbox" id="annoyancesToggle" />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="actions">
+      <button type="button" class="btn primary" id="pickerBtn">Pick element to hide</button>
+      <div class="btn-row">
+        <button type="button" class="btn secondary" id="resetSiteBtn">Reset site</button>
+        <button type="button" class="btn secondary" id="optionsBtn">Settings</button>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span id="customRulesHint">0 custom selectors</span>
+    </footer>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
