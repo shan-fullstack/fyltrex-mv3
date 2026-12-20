@@ -1,24 +1,31 @@
 import {
   STORAGE_KEY,
+  SESSION_CSS_KEY,
   ALLOWLIST_RULE_BASE_ID,
   CUSTOM_RULE_BASE_ID,
   MAX_DYNAMIC_RULES_PER_BUCKET,
   MAX_LOG_ENTRIES,
   RULESET_ADS,
   RULESET_ANNOYANCES,
+  RULESET_YOUTUBE,
   createDefaultState,
   getTodayKey,
   normalizeDomain,
   extractTabHostname,
   isDomainMatched,
   sanitizeCssSelector,
+  getSelectorsForHost,
+  buildCssFromSelectors,
   mergeWithDefaults,
   formatCompactNumber
 } from "../shared/utils.js";
 
+const SCRIPT_IDS = ["fyltrex-main-guard", "fyltrex-cosmetic", "fyltrex-youtube-guard"];
 const tabCounts = new Map();
 let cachedState = null;
+let cssCache = null;
 let dnrQueue = Promise.resolve();
+let scriptQueue = Promise.resolve();
 let saveTimer = null;
 
 function enqueueDnrTask(task) {
@@ -28,6 +35,13 @@ function enqueueDnrTask(task) {
   return dnrQueue;
 }
 
+function enqueueScriptTask(task) {
+  scriptQueue = scriptQueue.then(task).catch((err) => {
+    console.error("[fyltrex] scripting error:", err);
+  });
+  return scriptQueue;
+}
+
 async function getState() {
   if (cachedState) {
     const today = getTodayKey();
@@ -35,7 +49,6 @@ async function getState() {
       cachedState.stats.date = today;
       cachedState.stats.networkToday = 0;
       cachedState.stats.cosmeticToday = 0;
-      cachedState.stats.hijackToday = 0;
       scheduleSaveState();
     }
     return cachedState;
@@ -63,6 +76,28 @@ function scheduleSaveState() {
   }, 600);
 }
 
+async function getCssCache() {
+  if (cssCache) return cssCache;
+  try {
+    const stored = await chrome.storage.session.get(SESSION_CSS_KEY);
+    cssCache = stored[SESSION_CSS_KEY] && typeof stored[SESSION_CSS_KEY] === "object"
+      ? stored[SESSION_CSS_KEY]
+      : {};
+  } catch {
+    cssCache = {};
+  }
+  return cssCache;
+}
+
+async function saveCssCache(cache) {
+  cssCache = cache;
+  try {
+    await chrome.storage.session.set({ [SESSION_CSS_KEY]: cache });
+  } catch {
+    // Session storage is optional if unavailable
+  }
+}
+
 function appendLog(state, category, domain, detail) {
   state.recentLogs.unshift({
     timestamp: Date.now(),
@@ -77,10 +112,9 @@ function appendLog(state, category, domain, detail) {
 
 function incrementTabStats(tabId, type, count = 1) {
   if (typeof tabId !== "number" || tabId < 0) return;
-  const current = tabCounts.get(tabId) || { network: 0, cosmetic: 0, hijack: 0 };
+  const current = tabCounts.get(tabId) || { network: 0, cosmetic: 0 };
   if (type === "network") current.network += count;
   if (type === "cosmetic") current.cosmetic += count;
-  if (type === "hijack") current.hijack += count;
   tabCounts.set(tabId, current);
   updateBadgeForTab(tabId);
 }
@@ -104,7 +138,7 @@ async function updateBadgeForTab(tabId) {
     }
 
     const entry = tabCounts.get(tabId);
-    const total = entry ? entry.network + entry.cosmetic + entry.hijack : 0;
+    const total = entry ? entry.network + entry.cosmetic : 0;
     await chrome.action.setBadgeText({ tabId, text: total > 0 ? formatCompactNumber(total) : "" });
     await chrome.action.setBadgeBackgroundColor({ tabId, color: "#059669" });
   } catch {
@@ -121,8 +155,10 @@ function syncRulesetsAndDynamicRules(state) {
       enableRulesetIds.push(RULESET_ADS);
       if (state.annoyancesEnabled) enableRulesetIds.push(RULESET_ANNOYANCES);
       else disableRulesetIds.push(RULESET_ANNOYANCES);
+      if (state.youtubeEnabled) enableRulesetIds.push(RULESET_YOUTUBE);
+      else disableRulesetIds.push(RULESET_YOUTUBE);
     } else {
-      disableRulesetIds.push(RULESET_ADS, RULESET_ANNOYANCES);
+      disableRulesetIds.push(RULESET_ADS, RULESET_ANNOYANCES, RULESET_YOUTUBE);
     }
 
     await chrome.declarativeNetRequest.updateEnabledRulesets({
@@ -167,32 +203,153 @@ function syncRulesetsAndDynamicRules(state) {
   });
 }
 
-async function getSiteConfig(hostname) {
-  const state = await getState();
-  const normalized = normalizeDomain(hostname);
-  const paused = !state.globalEnabled || (normalized ? isDomainMatched(normalized, state.allowlist) : false);
-  const customSelectors = normalized && Array.isArray(state.customCosmeticRules[normalized])
-    ? state.customCosmeticRules[normalized]
-    : [];
+function syncDynamicContentScripts(state) {
+  return enqueueScriptTask(async () => {
+    const existing = await chrome.scripting.getRegisteredContentScripts();
+    const idsToRemove = existing.map((s) => s.id).filter((id) => SCRIPT_IDS.includes(id));
+    if (idsToRemove.length > 0) {
+      await chrome.scripting.unregisterContentScripts({ ids: idsToRemove });
+    }
 
-  return {
-    globalEnabled: state.globalEnabled,
-    paused,
-    cosmeticEnabled: state.cosmeticEnabled && !paused,
-    antiHijackEnabled: state.antiHijackEnabled && !paused,
-    customSelectors
-  };
+    if (!state.globalEnabled) return;
+
+    const excludeMatches = state.allowlist.map((d) => `*://*.${d}/*`);
+    const excludeProp = excludeMatches.length > 0 ? { excludeMatches } : {};
+    const scripts = [
+      {
+        id: "fyltrex-cosmetic",
+        matches: ["http://*/*", "https://*/*"],
+        ...excludeProp,
+        js: ["src/content/cosmetic_filter.js"],
+        runAt: "document_start",
+        allFrames: true,
+        world: "ISOLATED",
+        persistAcrossSessions: true
+      }
+    ];
+
+    if (state.antiHijackEnabled) {
+      scripts.push({
+        id: "fyltrex-main-guard",
+        matches: ["http://*/*", "https://*/*"],
+        ...excludeProp,
+        js: ["src/content/main_world_guard.js"],
+        runAt: "document_start",
+        allFrames: true,
+        world: "MAIN",
+        persistAcrossSessions: true
+      });
+    }
+
+    if (state.youtubeEnabled && !isDomainMatched("youtube.com", state.allowlist)) {
+      scripts.push({
+        id: "fyltrex-youtube-guard",
+        matches: ["*://*.youtube.com/*"],
+        ...excludeProp,
+        js: ["src/content/youtube_guard.js"],
+        runAt: "document_start",
+        allFrames: false,
+        world: "MAIN",
+        persistAcrossSessions: true
+      });
+    }
+
+    await chrome.scripting.registerContentScripts(scripts);
+  });
+}
+
+async function applyCssToFrame(state, tabId, frameId, hostname, force = false) {
+  if (typeof tabId !== "number" || tabId < 0) return [];
+  const safeFrameId = typeof frameId === "number" ? frameId : 0;
+  const selectors = getSelectorsForHost(state, hostname);
+  const nextCss = buildCssFromSelectors(selectors);
+
+  const cache = await getCssCache();
+  const key = `${tabId}:${safeFrameId}`;
+  const prev = cache[key];
+
+  if (!force && prev && prev.css === nextCss) return selectors;
+
+  if (prev && prev.css) {
+    await chrome.scripting.removeCSS({
+      target: { tabId, frameIds: [safeFrameId] },
+      css: prev.css,
+      origin: "USER"
+    }).catch(() => {});
+  }
+
+  if (nextCss) {
+    let inserted = true;
+    await chrome.scripting.insertCSS({
+      target: { tabId, frameIds: [safeFrameId] },
+      css: nextCss,
+      origin: "USER"
+    }).catch(() => {
+      inserted = false;
+    });
+    if (inserted) {
+      cache[key] = { tabId, frameId: safeFrameId, host: hostname || "", css: nextCss };
+    } else {
+      delete cache[key];
+    }
+  } else {
+    delete cache[key];
+  }
+
+  await saveCssCache(cache);
+  return selectors;
+}
+
+async function clearTabCssCache(tabId) {
+  const cache = await getCssCache();
+  const prefix = `${tabId}:`;
+  let changed = false;
+  for (const key of Object.keys(cache)) {
+    if (key.startsWith(prefix)) {
+      delete cache[key];
+      changed = true;
+    }
+  }
+  if (changed) await saveCssCache(cache);
 }
 
 async function broadcastConfigToOpenTabs() {
+  const state = await getState();
+  const cache = await getCssCache();
+  const updatedTabIds = new Set();
+
+  for (const entry of Object.values(cache)) {
+    if (entry && typeof entry.tabId === "number") {
+      updatedTabIds.add(entry.tabId);
+      await applyCssToFrame(state, entry.tabId, entry.frameId, entry.host, false);
+    }
+  }
+
   const tabs = await chrome.tabs.query({});
   for (const tab of tabs) {
     if (typeof tab.id !== "number" || !tab.url || !/^https?:\/\//.test(tab.url)) continue;
     const host = extractTabHostname(tab.url);
-    const config = await getSiteConfig(host);
-    chrome.tabs.sendMessage(tab.id, { type: "CONFIG_UPDATED", payload: config }).catch(() => {});
+    const selectors = updatedTabIds.has(tab.id)
+      ? getSelectorsForHost(state, host)
+      : await applyCssToFrame(state, tab.id, 0, host, false);
+
+    chrome.tabs.sendMessage(tab.id, {
+      type: "CONFIG_UPDATED",
+      payload: {
+        cosmeticEnabled: selectors.length > 0,
+        selectors
+      }
+    }).catch(() => {});
     updateBadgeForTab(tab.id);
   }
+}
+
+function countCustomSelectors(state) {
+  let total = 0;
+  for (const list of Object.values(state.customCosmeticRules || {})) {
+    if (Array.isArray(list)) total += list.length;
+  }
+  return total;
 }
 
 async function handleMessage(message, sender) {
@@ -203,25 +360,26 @@ async function handleMessage(message, sender) {
   const state = await getState();
 
   switch (message.type) {
-    case "GET_SITE_CONFIG": {
-      const host = message.hostname || extractTabHostname(sender.tab?.url);
-      return { ok: true, config: await getSiteConfig(host) };
+    case "APPLY_COSMETIC_CSS": {
+      const tabId = sender.tab?.id;
+      const frameId = sender.frameId ?? 0;
+      const host = normalizeDomain(message.hostname) || extractTabHostname(sender.url || sender.tab?.url);
+      // Force re-insertion so reloaded documents always receive user-origin CSS
+      const selectors = await applyCssToFrame(state, tabId, frameId, host, true);
+      return { ok: true, cosmeticEnabled: selectors.length > 0, selectors };
     }
 
     case "GET_POPUP_STATE": {
       const tabId = message.tabId ?? sender.tab?.id;
       const host = extractTabHostname(message.tabUrl || sender.tab?.url);
-      const counts = (typeof tabId === "number" && tabCounts.get(tabId)) || {
-        network: 0,
-        cosmetic: 0,
-        hijack: 0
-      };
+      const counts = (typeof tabId === "number" && tabCounts.get(tabId)) || { network: 0, cosmetic: 0 };
       return {
         ok: true,
         state: {
           globalEnabled: state.globalEnabled,
           cosmeticEnabled: state.cosmeticEnabled,
           antiHijackEnabled: state.antiHijackEnabled,
+          youtubeEnabled: state.youtubeEnabled,
           annoyancesEnabled: state.annoyancesEnabled,
           stats: state.stats
         },
@@ -234,13 +392,19 @@ async function handleMessage(message, sender) {
       };
     }
 
-    case "GET_FULL_STATE":
-      return { ok: true, state };
+    case "GET_FULL_STATE": {
+      return {
+        ok: true,
+        state,
+        customRuleCount: state.customBlockedDomains.length + countCustomSelectors(state)
+      };
+    }
 
     case "TOGGLE_GLOBAL": {
       state.globalEnabled = typeof message.value === "boolean" ? message.value : !state.globalEnabled;
       await saveStateImmediate(state);
       await syncRulesetsAndDynamicRules(state);
+      await syncDynamicContentScripts(state);
       await broadcastConfigToOpenTabs();
       return { ok: true, globalEnabled: state.globalEnabled };
     }
@@ -248,9 +412,11 @@ async function handleMessage(message, sender) {
     case "UPDATE_FEATURE_FLAGS": {
       if (typeof message.cosmeticEnabled === "boolean") state.cosmeticEnabled = message.cosmeticEnabled;
       if (typeof message.antiHijackEnabled === "boolean") state.antiHijackEnabled = message.antiHijackEnabled;
+      if (typeof message.youtubeEnabled === "boolean") state.youtubeEnabled = message.youtubeEnabled;
       if (typeof message.annoyancesEnabled === "boolean") state.annoyancesEnabled = message.annoyancesEnabled;
       await saveStateImmediate(state);
       await syncRulesetsAndDynamicRules(state);
+      await syncDynamicContentScripts(state);
       await broadcastConfigToOpenTabs();
       return { ok: true, state };
     }
@@ -262,6 +428,7 @@ async function handleMessage(message, sender) {
       state.allowlist = exists ? state.allowlist.filter((d) => d !== domain) : [...state.allowlist, domain];
       await saveStateImmediate(state);
       await syncRulesetsAndDynamicRules(state);
+      await syncDynamicContentScripts(state);
       await broadcastConfigToOpenTabs();
       return { ok: true, isPaused: !exists, allowlist: state.allowlist };
     }
@@ -273,6 +440,7 @@ async function handleMessage(message, sender) {
         state.allowlist.push(domain);
         await saveStateImmediate(state);
         await syncRulesetsAndDynamicRules(state);
+        await syncDynamicContentScripts(state);
         await broadcastConfigToOpenTabs();
       }
       return { ok: true, allowlist: state.allowlist };
@@ -284,6 +452,7 @@ async function handleMessage(message, sender) {
       state.allowlist = state.allowlist.filter((d) => d !== domain);
       await saveStateImmediate(state);
       await syncRulesetsAndDynamicRules(state);
+      await syncDynamicContentScripts(state);
       await broadcastConfigToOpenTabs();
       return { ok: true, allowlist: state.allowlist };
     }
@@ -319,7 +488,8 @@ async function handleMessage(message, sender) {
         appendLog(state, "cosmetic", domain, `Saved: ${selector}`);
         await saveStateImmediate(state);
       }
-      return { ok: true, domain, selectors: state.customCosmeticRules[domain] };
+      const selectors = await applyCssToFrame(state, sender.tab?.id, sender.frameId ?? 0, domain, false);
+      return { ok: true, domain, selectors };
     }
 
     case "REMOVE_COSMETIC_SELECTOR": {
@@ -343,6 +513,7 @@ async function handleMessage(message, sender) {
       delete state.customCosmeticRules[domain];
       await saveStateImmediate(state);
       await syncRulesetsAndDynamicRules(state);
+      await syncDynamicContentScripts(state);
       await broadcastConfigToOpenTabs();
       return { ok: true };
     }
@@ -360,18 +531,6 @@ async function handleMessage(message, sender) {
       return { ok: true };
     }
 
-    case "REPORT_HIJACK_BLOCK": {
-      const host = extractTabHostname(sender.tab?.url) || "unknown";
-      const reason = message.reason === "popup_blocked" ? "popup_blocked" : "overlay_neutralized";
-      const detail = String(message.detail || reason).slice(0, 120);
-      state.stats.hijackToday += 1;
-      state.stats.totalAllTime += 1;
-      incrementTabStats(sender.tab?.id, "hijack", 1);
-      appendLog(state, "hijack", host, `${reason}: ${detail}`);
-      scheduleSaveState();
-      return { ok: true };
-    }
-
     case "CLEAR_LOGS": {
       state.recentLogs = [];
       await saveStateImmediate(state);
@@ -382,6 +541,7 @@ async function handleMessage(message, sender) {
       const imported = mergeWithDefaults(message.payload);
       await saveStateImmediate(imported);
       await syncRulesetsAndDynamicRules(imported);
+      await syncDynamicContentScripts(imported);
       await broadcastConfigToOpenTabs();
       return { ok: true, state: imported };
     }
@@ -390,6 +550,7 @@ async function handleMessage(message, sender) {
       const fresh = createDefaultState();
       await saveStateImmediate(fresh);
       await syncRulesetsAndDynamicRules(fresh);
+      await syncDynamicContentScripts(fresh);
       await broadcastConfigToOpenTabs();
       return { ok: true, state: fresh };
     }
@@ -429,11 +590,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   tabCounts.delete(tabId);
+  clearTabCssCache(tabId);
 });
 
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status === "loading" && changeInfo.url) {
-    tabCounts.set(tabId, { network: 0, cosmetic: 0, hijack: 0 });
+  if (changeInfo.status === "loading") {
+    tabCounts.set(tabId, { network: 0, cosmetic: 0 });
+    clearTabCssCache(tabId);
     updateBadgeForTab(tabId);
   }
 });
@@ -442,9 +605,11 @@ chrome.runtime.onInstalled.addListener(async () => {
   const state = await getState();
   await saveStateImmediate(state);
   await syncRulesetsAndDynamicRules(state);
+  await syncDynamicContentScripts(state);
 });
 
 chrome.runtime.onStartup.addListener(async () => {
   const state = await getState();
   await syncRulesetsAndDynamicRules(state);
+  await syncDynamicContentScripts(state);
 });

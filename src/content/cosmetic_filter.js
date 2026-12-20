@@ -1,110 +1,24 @@
 (() => {
   "use strict";
 
-  if (window.__fyltrexIsolatedInstalled) return;
-  window.__fyltrexIsolatedInstalled = true;
+  const PICKER_HIGHLIGHT_ID = "fyltrex-picker-highlight";
+  const PICKER_BANNER_ID = "fyltrex-picker-banner";
 
-  const DEFAULT_SELECTORS = [
-    "ins.adsbygoogle",
-    "[id^='google_ads_iframe']",
-    "[id^='div-gpt-ad']",
-    "[data-ad-slot]",
-    "[data-ad-client]",
-    "[data-ad-unit-path]",
-    ".adsbygoogle",
-    ".taboola-widget",
-    "#taboola-below-article-thumbnails",
-    ".OUTBRAIN",
-    ".ob-widget",
-    ".mgbox",
-    ".revcontent-widget",
-    "iframe[src*='doubleclick.net']",
-    "iframe[src*='googlesyndication.com']",
-    "iframe[src*='adsterra.com']",
-    "iframe[src*='exoclick.com']"
-  ];
-
-  const STYLE_ID = "fyltrex-cosmetic-style";
-  const HIGHLIGHT_ID = "fyltrex-picker-highlight";
-  const BANNER_ID = "fyltrex-picker-banner";
-
-  let currentConfig = {
-    globalEnabled: true,
-    paused: false,
-    cosmeticEnabled: true,
-    antiHijackEnabled: true,
-    customSelectors: []
-  };
-
+  let cosmeticEnabled = false;
+  let activeSelectors = [];
   let observer = null;
   let pendingScan = false;
   const reportedElements = new WeakSet();
-  let hijackWindowStart = Date.now();
-  let hijackReports = 0;
 
   let pickerActive = false;
   let hoveredElement = null;
 
-  function syncDatasetFlags() {
-    const root = document.documentElement;
-    if (!root) return;
-    root.dataset.fyltrexPaused = currentConfig.paused ? "1" : "0";
-    root.dataset.fyltrexAntiHijack = currentConfig.antiHijackEnabled ? "1" : "0";
-  }
-
-  function relayConfigToMainWorld() {
-    syncDatasetFlags();
-    try {
-      window.postMessage(
-        {
-          source: "FYLTREX_ISOLATED",
-          type: "CONFIG",
-          payload: {
-            paused: currentConfig.paused,
-            antiHijackEnabled: currentConfig.antiHijackEnabled
-          }
-        },
-        window.location.origin === "null" ? "*" : window.location.origin
-      );
-    } catch {
-      // Ignore sandboxed frame restrictions
-    }
-  }
-
-  function getActiveSelectors() {
-    if (!currentConfig.cosmeticEnabled || currentConfig.paused) return [];
-    const custom = Array.isArray(currentConfig.customSelectors) ? currentConfig.customSelectors : [];
-    return [...new Set([...DEFAULT_SELECTORS, ...custom])];
-  }
-
-  function injectCosmeticStyles() {
-    const existing = document.getElementById(STYLE_ID);
-    const selectors = getActiveSelectors();
-
-    if (selectors.length === 0) {
-      if (existing) existing.remove();
-      return;
-    }
-
-    const css = `${selectors.join(",\n")} {\n  display: none !important;\n  visibility: hidden !important;\n}`;
-    if (existing) {
-      if (existing.textContent !== css) existing.textContent = css;
-      return;
-    }
-
-    const styleEl = document.createElement("style");
-    styleEl.id = STYLE_ID;
-    styleEl.textContent = css;
-    const target = document.head || document.documentElement;
-    if (target) target.appendChild(styleEl);
-  }
-
   function scanHiddenElements() {
     pendingScan = false;
-    if (!currentConfig.cosmeticEnabled || currentConfig.paused) return;
+    if (!cosmeticEnabled || activeSelectors.length === 0) return;
 
     let newlyFound = 0;
-    for (const selector of getActiveSelectors()) {
+    for (const selector of activeSelectors) {
       let nodes;
       try {
         nodes = document.querySelectorAll(selector);
@@ -136,50 +50,27 @@
   function startObserver() {
     if (observer || !document.documentElement) return;
     observer = new MutationObserver(() => {
-      if (!currentConfig.paused && currentConfig.cosmeticEnabled) scheduleScan();
+      if (cosmeticEnabled && activeSelectors.length > 0) scheduleScan();
     });
     observer.observe(document.documentElement, { childList: true, subtree: true });
   }
 
-  function applyConfig(nextConfig) {
-    if (!nextConfig || typeof nextConfig !== "object") return;
-    currentConfig = { ...currentConfig, ...nextConfig };
-    relayConfigToMainWorld();
-    injectCosmeticStyles();
-    if (!currentConfig.paused && currentConfig.cosmeticEnabled) scheduleScan();
+  function applyState(payload) {
+    if (!payload || typeof payload !== "object") return;
+    cosmeticEnabled = Boolean(payload.cosmeticEnabled);
+    activeSelectors = Array.isArray(payload.selectors) ? payload.selectors : [];
+    if (cosmeticEnabled && activeSelectors.length > 0) scheduleScan();
   }
 
-  function loadInitialConfig() {
+  function requestCssInjection() {
     chrome.runtime.sendMessage(
-      { type: "GET_SITE_CONFIG", hostname: window.location.hostname },
+      { type: "APPLY_COSMETIC_CSS", hostname: window.location.hostname },
       (response) => {
         if (chrome.runtime.lastError || !response?.ok) return;
-        applyConfig(response.config);
+        applyState(response);
       }
     );
   }
-
-  // Rate-limit hijack notifications coming from the MAIN world script
-  window.addEventListener("message", (event) => {
-    if (event.source !== window || !event.data || event.data.source !== "FYLTREX_MAIN") return;
-    if (event.data.type !== "HIJACK_BLOCKED") return;
-    if (currentConfig.paused || !currentConfig.antiHijackEnabled) return;
-
-    const now = Date.now();
-    if (now - hijackWindowStart > 5000) {
-      hijackWindowStart = now;
-      hijackReports = 0;
-    }
-    if (hijackReports >= 20) return;
-    hijackReports += 1;
-
-    const reason = event.data.reason === "popup_blocked" ? "popup_blocked" : "overlay_neutralized";
-    chrome.runtime.sendMessage({
-      type: "REPORT_HIJACK_BLOCK",
-      reason,
-      detail: String(event.data.detail || "").slice(0, 120)
-    }).catch(() => {});
-  });
 
   function buildCssSelector(el) {
     if (!(el instanceof Element)) return null;
@@ -215,7 +106,7 @@
       try {
         if (document.querySelectorAll(candidate).length === 1) return candidate;
       } catch {
-        // Continue climbing DOM ancestors
+        // Keep walking up DOM ancestors
       }
       current = current.parentElement;
       depth += 1;
@@ -225,15 +116,15 @@
   }
 
   function removePickerUi() {
-    document.getElementById(HIGHLIGHT_ID)?.remove();
-    document.getElementById(BANNER_ID)?.remove();
+    document.getElementById(PICKER_HIGHLIGHT_ID)?.remove();
+    document.getElementById(PICKER_BANNER_ID)?.remove();
   }
 
   function ensurePickerUi() {
-    let highlight = document.getElementById(HIGHLIGHT_ID);
+    let highlight = document.getElementById(PICKER_HIGHLIGHT_ID);
     if (!highlight) {
       highlight = document.createElement("div");
-      highlight.id = HIGHLIGHT_ID;
+      highlight.id = PICKER_HIGHLIGHT_ID;
       Object.assign(highlight.style, {
         position: "fixed",
         zIndex: "2147483646",
@@ -247,10 +138,10 @@
       document.documentElement.appendChild(highlight);
     }
 
-    let banner = document.getElementById(BANNER_ID);
+    let banner = document.getElementById(PICKER_BANNER_ID);
     if (!banner) {
       banner = document.createElement("div");
-      banner.id = BANNER_ID;
+      banner.id = PICKER_BANNER_ID;
       Object.assign(banner.style, {
         position: "fixed",
         bottom: "18px",
@@ -278,7 +169,7 @@
     if (!pickerActive) return;
     const target = event.target;
     if (!(target instanceof Element) || target === document.body || target === document.documentElement) return;
-    if (target.id === HIGHLIGHT_ID || target.id === BANNER_ID) return;
+    if (target.id === PICKER_HIGHLIGHT_ID || target.id === PICKER_BANNER_ID) return;
 
     hoveredElement = target;
     const rect = target.getBoundingClientRect();
@@ -309,8 +200,8 @@
       { type: "ADD_COSMETIC_SELECTOR", domain: window.location.hostname, selector },
       (response) => {
         if (!chrome.runtime.lastError && response?.ok) {
-          currentConfig.customSelectors = response.selectors;
-          injectCosmeticStyles();
+          activeSelectors = Array.isArray(response.selectors) ? response.selectors : activeSelectors;
+          cosmeticEnabled = activeSelectors.length > 0;
           scheduleScan();
         }
       }
@@ -348,7 +239,7 @@
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (!message || typeof message.type !== "string") return;
     if (message.type === "CONFIG_UPDATED") {
-      applyConfig(message.payload);
+      applyState(message.payload);
       sendResponse({ ok: true });
       return;
     }
@@ -358,17 +249,15 @@
     }
   });
 
-  relayConfigToMainWorld();
-  loadInitialConfig();
+  // Trigger user-origin CSS insertion immediately from the service worker
+  requestCssInjection();
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
-      injectCosmeticStyles();
       startObserver();
       scheduleScan();
     }, { once: true });
   } else {
-    injectCosmeticStyles();
     startObserver();
     scheduleScan();
   }

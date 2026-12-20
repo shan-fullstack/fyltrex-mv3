@@ -1,9 +1,6 @@
 (() => {
   "use strict";
 
-  if (window.__fyltrexMainWorldInstalled) return;
-  window.__fyltrexMainWorldInstalled = true;
-
   const POPUP_PATTERNS = [
     "popunder",
     "popads",
@@ -21,33 +18,30 @@
     "outbrain.com"
   ];
 
-  const config = {
-    paused: false,
-    antiHijackEnabled: true
-  };
+  // Track neutralized overlays in memory instead of setting DOM attributes
+  const neutralized = new WeakSet();
+  const nativeStrings = new WeakMap();
+  const rawToString = Function.prototype.toString;
 
-  function emitBlocked(reason, detail) {
+  function maskAsNative(wrapped, original) {
+    nativeStrings.set(wrapped, rawToString.call(original));
     try {
-      window.postMessage(
-        {
-          source: "FYLTREX_MAIN",
-          type: "HIJACK_BLOCKED",
-          reason,
-          detail: String(detail || "").slice(0, 120)
-        },
-        window.location.origin === "null" ? "*" : window.location.origin
-      );
+      Object.defineProperty(wrapped, "name", { value: original.name, configurable: true });
+      Object.defineProperty(wrapped, "length", { value: original.length, configurable: true });
     } catch {
-      // Sandboxed frames can reject postMessage
+      // Skip non-configurable descriptors
     }
+    return wrapped;
   }
 
-  function isGuardActive() {
-    const root = document.documentElement;
-    if (root && root.dataset.fyltrexPaused === "1") return false;
-    if (root && root.dataset.fyltrexAntiHijack === "0") return false;
-    return !config.paused && config.antiHijackEnabled;
-  }
+  const wrappedToString = function toString() {
+    if (typeof this === "function" && nativeStrings.has(this)) {
+      return nativeStrings.get(this);
+    }
+    return rawToString.apply(this, arguments);
+  };
+  maskAsNative(wrappedToString, rawToString);
+  Function.prototype.toString = wrappedToString;
 
   function isSuspiciousUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== "string") return false;
@@ -67,31 +61,18 @@
     return navigator.userActivation ? navigator.userActivation.isActive : true;
   }
 
-  window.addEventListener("message", (event) => {
-    if (event.source !== window || !event.data || event.data.source !== "FYLTREX_ISOLATED") return;
-    if (event.data.type === "CONFIG" && event.data.payload) {
-      config.paused = Boolean(event.data.payload.paused);
-      config.antiHijackEnabled = Boolean(event.data.payload.antiHijackEnabled);
-    }
-  });
-
   const originalWindowOpen = window.open;
-  window.open = function guardedOpen(url) {
-    if (!isGuardActive()) return originalWindowOpen.apply(this, arguments);
-
-    const urlStr = typeof url === "string" ? url : url ? String(url) : "";
-    if (isSuspiciousUrl(urlStr)) {
-      emitBlocked("popup_blocked", urlStr);
-      return null;
-    }
-
-    if (!hasActiveUserGesture() && (isCrossOrigin(urlStr) || urlStr === "" || urlStr === "about:blank")) {
-      emitBlocked("popup_blocked", urlStr || "about:blank (no gesture)");
-      return null;
-    }
-
-    return originalWindowOpen.apply(this, arguments);
-  };
+  if (typeof originalWindowOpen === "function") {
+    const guardedOpen = function open(url) {
+      const urlStr = typeof url === "string" ? url : url ? String(url) : "";
+      if (isSuspiciousUrl(urlStr)) return null;
+      if (!hasActiveUserGesture() && (isCrossOrigin(urlStr) || urlStr === "" || urlStr === "about:blank")) {
+        return null;
+      }
+      return originalWindowOpen.apply(this || window, arguments);
+    };
+    window.open = maskAsNative(guardedOpen, originalWindowOpen);
+  }
 
   function isTransparentColor(cssColor) {
     if (!cssColor || cssColor === "transparent") return true;
@@ -107,14 +88,12 @@
     return Boolean(el.closest("video, .html5-video-player, [role='dialog'], [role='menu'], header, nav, form"));
   }
 
-  // Disable invisible full-screen click overlays injected by ad scripts
   window.addEventListener(
     "click",
     (event) => {
-      if (!isGuardActive() || !event.isTrusted) return;
+      if (!event.isTrusted) return;
       const target = event.target;
-      if (!(target instanceof Element) || isProtectedContainer(target)) return;
-      if (target.dataset.fyltrexNeutralized === "1") return;
+      if (!(target instanceof Element) || isProtectedContainer(target) || neutralized.has(target)) return;
 
       const style = window.getComputedStyle(target);
       if (style.position !== "fixed" && style.position !== "absolute") return;
@@ -134,8 +113,7 @@
         event.preventDefault();
         event.stopImmediatePropagation();
         target.style.pointerEvents = "none";
-        target.dataset.fyltrexNeutralized = "1";
-        emitBlocked("overlay_neutralized", isExternalLink ? target.href : target.tagName);
+        neutralized.add(target);
       }
     },
     true

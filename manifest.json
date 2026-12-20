@@ -1,15 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Fyltrex MV3",
-  "version": "1.0.0",
-  "description": "Blocks ad networks, trackers, popups, and click-trap overlays using MV3 declarativeNetRequest and CSS filtering.",
+  "version": "1.1.0",
+  "description": "Blocks ad networks, trackers, popups, click-trap overlays, and YouTube ad payloads using MV3 declarativeNetRequest and user-origin CSS.",
   "homepage_url": "https://github.com/shan-fullstack/fyltrex-mv3",
   "permissions": [
     "declarativeNetRequest",
     "declarativeNetRequestFeedback",
     "storage",
     "tabs",
-    "activeTab"
+    "activeTab",
+    "scripting"
   ],
   "host_permissions": ["<all_urls>"],
   "icons": {
@@ -34,23 +35,8 @@
   "declarative_net_request": {
     "rule_resources": [
       { "id": "ads_trackers", "enabled": true, "path": "rules/ads_trackers.json" },
-      { "id": "annoyances", "enabled": false, "path": "rules/annoyances.json" }
+      { "id": "annoyances", "enabled": false, "path": "rules/annoyances.json" },
+      { "id": "youtube", "enabled": true, "path": "rules/youtube.json" }
     ]
-  },
-  "content_scripts": [
-    {
-      "matches": ["<all_urls>"],
-      "js": ["src/content/main_world_guard.js"],
-      "run_at": "document_start",
-      "all_frames": true,
-      "world": "MAIN"
-    },
-    {
-      "matches": ["<all_urls>"],
-      "js": ["src/content/cosmetic_filter.js"],
-      "run_at": "document_start",
-      "all_frames": true,
-      "world": "ISOLATED"
-    }
-  ]
+  }
 }

@@ -1,4 +1,5 @@
 export const STORAGE_KEY = "fyltrex_state_v1";
+export const SESSION_CSS_KEY = "fyltrex_css_cache_v1";
 export const ALLOWLIST_RULE_BASE_ID = 10000;
 export const CUSTOM_RULE_BASE_ID = 20000;
 export const MAX_DYNAMIC_RULES_PER_BUCKET = 5000;
@@ -6,6 +7,44 @@ export const MAX_LOG_ENTRIES = 60;
 
 export const RULESET_ADS = "ads_trackers";
 export const RULESET_ANNOYANCES = "annoyances";
+export const RULESET_YOUTUBE = "youtube";
+
+export const DEFAULT_COSMETIC_SELECTORS = [
+  "ins.adsbygoogle",
+  "[id^='google_ads_iframe']",
+  "[id^='div-gpt-ad']",
+  "[data-ad-slot]",
+  "[data-ad-client]",
+  "[data-ad-unit-path]",
+  ".adsbygoogle",
+  ".taboola-widget",
+  "#taboola-below-article-thumbnails",
+  ".OUTBRAIN",
+  ".ob-widget",
+  ".mgbox",
+  ".revcontent-widget",
+  "iframe[src*='doubleclick.net']",
+  "iframe[src*='googlesyndication.com']",
+  "iframe[src*='adsterra.com']",
+  "iframe[src*='exoclick.com']"
+];
+
+export const YOUTUBE_COSMETIC_SELECTORS = [
+  "ytd-ad-slot-renderer",
+  "ytd-in-feed-ad-layout-renderer",
+  "ytd-banner-promo-renderer",
+  "ytd-promoted-sparkles-web-renderer",
+  "ytd-promoted-video-renderer",
+  "ytd-display-ad-renderer",
+  "ytd-companion-slot-renderer",
+  "ytd-statement-banner-renderer",
+  "ytd-player-legacy-desktop-watch-ads-renderer",
+  "ytd-video-masthead-ad-v3-renderer",
+  "ytd-engagement-panel-section-list-renderer[target-id='engagement-panel-ads']",
+  "ytm-promoted-sparkles-web-renderer",
+  "#masthead-ad",
+  "#player-ads"
+];
 
 export function getTodayKey() {
   const now = new Date();
@@ -21,6 +60,7 @@ export function createDefaultState() {
     globalEnabled: true,
     cosmeticEnabled: true,
     antiHijackEnabled: true,
+    youtubeEnabled: true,
     annoyancesEnabled: false,
     allowlist: [],
     customBlockedDomains: [],
@@ -29,7 +69,6 @@ export function createDefaultState() {
       date: getTodayKey(),
       networkToday: 0,
       cosmeticToday: 0,
-      hijackToday: 0,
       totalAllTime: 0
     },
     recentLogs: []
@@ -75,6 +114,10 @@ export function isDomainMatched(hostname, domainList) {
   return domainList.some((entry) => hostname === entry || hostname.endsWith(`.${entry}`));
 }
 
+export function isYouTubeHost(hostname) {
+  return Boolean(hostname && (hostname === "youtube.com" || hostname.endsWith(".youtube.com")));
+}
+
 export function sanitizeCssSelector(selector) {
   if (typeof selector !== "string") return null;
   const trimmed = selector.trim();
@@ -82,6 +125,26 @@ export function sanitizeCssSelector(selector) {
   const lower = trimmed.toLowerCase();
   if (["html", "body", "*", "head", "main", "#root", "#app"].includes(lower)) return null;
   return trimmed;
+}
+
+export function getSelectorsForHost(state, hostname) {
+  const host = normalizeDomain(hostname);
+  if (!state.globalEnabled || !state.cosmeticEnabled) return [];
+  if (host && isDomainMatched(host, state.allowlist)) return [];
+
+  const list = [...DEFAULT_COSMETIC_SELECTORS];
+  if (state.youtubeEnabled && isYouTubeHost(host)) {
+    list.push(...YOUTUBE_COSMETIC_SELECTORS);
+  }
+  if (host && Array.isArray(state.customCosmeticRules[host])) {
+    list.push(...state.customCosmeticRules[host]);
+  }
+  return [...new Set(list)];
+}
+
+export function buildCssFromSelectors(selectors) {
+  if (!Array.isArray(selectors) || selectors.length === 0) return "";
+  return `${selectors.join(",\n")} {\n  display: none !important;\n  visibility: hidden !important;\n}`;
 }
 
 export function mergeWithDefaults(rawState) {
@@ -115,6 +178,7 @@ export function mergeWithDefaults(rawState) {
     globalEnabled: typeof rawState.globalEnabled === "boolean" ? rawState.globalEnabled : defaults.globalEnabled,
     cosmeticEnabled: typeof rawState.cosmeticEnabled === "boolean" ? rawState.cosmeticEnabled : defaults.cosmeticEnabled,
     antiHijackEnabled: typeof rawState.antiHijackEnabled === "boolean" ? rawState.antiHijackEnabled : defaults.antiHijackEnabled,
+    youtubeEnabled: typeof rawState.youtubeEnabled === "boolean" ? rawState.youtubeEnabled : defaults.youtubeEnabled,
     annoyancesEnabled: typeof rawState.annoyancesEnabled === "boolean" ? rawState.annoyancesEnabled : defaults.annoyancesEnabled,
     allowlist,
     customBlockedDomains,
@@ -123,7 +187,6 @@ export function mergeWithDefaults(rawState) {
       date: today,
       networkToday: sameDay ? Number(stats.networkToday) || 0 : 0,
       cosmeticToday: sameDay ? Number(stats.cosmeticToday) || 0 : 0,
-      hijackToday: sameDay ? Number(stats.hijackToday) || 0 : 0,
       totalAllTime: Number(stats.totalAllTime) || 0
     },
     recentLogs: Array.isArray(rawState.recentLogs) ? rawState.recentLogs.slice(0, MAX_LOG_ENTRIES) : []
