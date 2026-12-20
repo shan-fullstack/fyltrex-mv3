@@ -1,0 +1,9 @@
+[
+  { "id": 6001, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||youtube.com/api/stats/ads^", "initiatorDomains": ["youtube.com"], "resourceTypes": ["xmlhttprequest", "ping", "image", "other"] } },
+  { "id": 6002, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||youtube.com/pagead/", "initiatorDomains": ["youtube.com"], "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "other"] } },
+  { "id": 6003, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||youtube.com/ptracking^", "initiatorDomains": ["youtube.com"], "resourceTypes": ["xmlhttprequest", "ping", "image"] } },
+  { "id": 6004, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||youtube.com/get_midroll_", "initiatorDomains": ["youtube.com"], "resourceTypes": ["xmlhttprequest", "ping", "other"] } },
+  { "id": 6005, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||youtube.com/pcs/activeview", "initiatorDomains": ["youtube.com"], "resourceTypes": ["xmlhttprequest", "ping", "image"] } },
+  { "id": 6006, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||youtube.com/api/stats/qoe?*adformat=", "initiatorDomains": ["youtube.com"], "resourceTypes": ["xmlhttprequest", "ping"] } },
+  { "id": 6007, "priority": 2, "action": { "type": "block" }, "condition": { "urlFilter": "||googleads.g.doubleclick.net/pagead/", "initiatorDomains": ["youtube.com"], "resourceTypes": ["script", "xmlhttprequest", "ping", "image", "sub_frame", "other"] } }
+]
