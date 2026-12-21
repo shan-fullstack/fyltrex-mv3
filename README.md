@@ -1,6 +1,20 @@
 # Fyltrex MV3
 
-Chrome Manifest V3 ad and tracker blocker with no external packages. It uses static and dynamic `declarativeNetRequest` rules for network blocking, user-origin CSS injection for cosmetic hiding, silent MAIN-world popup/overlay guards, and YouTube player JSON pruning.
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-4285F4?logo=googlechrome&logoColor=white)
+![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero-10B981)
+![Chromium](https://img.shields.io/badge/Browser-Chrome%20%7C%20Edge%20%7C%20Brave-0F172A)
+![License](https://img.shields.io/badge/License-MIT-blue)
+
+A lightweight, **zero-dependency Chrome Manifest V3** privacy extension that blocks ads, trackers, annoyances, YouTube ads, unwanted popups, and click-hijacking overlays—without slowing down page loads or relying on third-party runtime packages.
+
+### Highlights
+
+- **Network-layer blocking:** Static and dynamic `declarativeNetRequest` (DNR) rulesets for ads, trackers, annoyances, and YouTube.
+- **Silent main-world guards:** Intercepts `window.open` popup traps and neutralizes transparent click-jacking overlays.
+- **Cosmetic filtering:** User-origin CSS injection to hide leftover ad slots and page clutter cleanly.
+- **Interactive element picker:** Point-and-click UI to create per-site custom hide rules right on the page.
+- **Dashboard & controls:** Manage allowlists, custom domain blocks, blocked-request logs, and JSON backup/restore from one local UI.
+- **Zero external dependencies:** Built directly on modern browser APIs, with included validation checks and an icon generator.
 
 ## Setup
 
