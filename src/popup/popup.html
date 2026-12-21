@@ -39,8 +39,8 @@
         <span class="stat-label">Hidden (tab)</span>
       </div>
       <div class="stat-card">
-        <span class="stat-value" id="tabHijackCount">0</span>
-        <span class="stat-label">Popups (tab)</span>
+        <span class="stat-value" id="todayTotalCount">0</span>
+        <span class="stat-label">Today</span>
       </div>
       <div class="stat-card accent">
         <span class="stat-value" id="totalAllTimeCount">0</span>
@@ -52,7 +52,7 @@
       <div class="control-row">
         <div>
           <span class="control-title">Cosmetic rules</span>
-          <span class="control-sub">Hide ad containers with CSS</span>
+          <span class="control-sub">User-origin CSS hiding</span>
         </div>
         <label class="switch small">
           <input type="checkbox" id="cosmeticToggle" checked />
@@ -63,10 +63,21 @@
       <div class="control-row">
         <div>
           <span class="control-title">Popup &amp; overlay guard</span>
-          <span class="control-sub">Block window.open traps</span>
+          <span class="control-sub">Silent window.open and overlay guard</span>
         </div>
         <label class="switch small">
           <input type="checkbox" id="hijackToggle" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="control-row">
+        <div>
+          <span class="control-title">YouTube ad filter</span>
+          <span class="control-sub">Player JSON pruning and ad endpoints</span>
+        </div>
+        <label class="switch small">
+          <input type="checkbox" id="youtubeToggle" checked />
           <span class="slider"></span>
         </label>
       </div>

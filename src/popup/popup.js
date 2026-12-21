@@ -9,10 +9,11 @@ const els = {
   statusNote: document.getElementById("statusNote"),
   tabNetworkCount: document.getElementById("tabNetworkCount"),
   tabCosmeticCount: document.getElementById("tabCosmeticCount"),
-  tabHijackCount: document.getElementById("tabHijackCount"),
+  todayTotalCount: document.getElementById("todayTotalCount"),
   totalAllTimeCount: document.getElementById("totalAllTimeCount"),
   cosmeticToggle: document.getElementById("cosmeticToggle"),
   hijackToggle: document.getElementById("hijackToggle"),
+  youtubeToggle: document.getElementById("youtubeToggle"),
   annoyancesToggle: document.getElementById("annoyancesToggle"),
   pickerBtn: document.getElementById("pickerBtn"),
   resetSiteBtn: document.getElementById("resetSiteBtn"),
@@ -42,11 +43,13 @@ function renderPopup(data) {
   els.globalToggle.checked = state.globalEnabled;
   els.cosmeticToggle.checked = state.cosmeticEnabled;
   els.hijackToggle.checked = state.antiHijackEnabled;
+  els.youtubeToggle.checked = state.youtubeEnabled;
   els.annoyancesToggle.checked = state.annoyancesEnabled;
 
   els.tabNetworkCount.textContent = formatCompactNumber(site.tabCounts.network);
   els.tabCosmeticCount.textContent = formatCompactNumber(site.tabCounts.cosmetic);
-  els.tabHijackCount.textContent = formatCompactNumber(site.tabCounts.hijack);
+  const todaySum = (Number(state.stats.networkToday) || 0) + (Number(state.stats.cosmeticToday) || 0);
+  els.todayTotalCount.textContent = formatCompactNumber(todaySum);
   els.totalAllTimeCount.textContent = formatCompactNumber(state.stats.totalAllTime);
 
   els.statusDot.className = "dot";
@@ -82,7 +85,7 @@ function renderPopup(data) {
     els.statusNote.textContent = "Click above to resume blocking here";
   } else {
     els.sitePowerLabel.textContent = "Active";
-    els.statusNote.textContent = "Filtering ads, trackers, and popups";
+    els.statusNote.textContent = "Network, user-origin CSS, and silent guards active";
   }
 
   const word = site.customSelectorCount === 1 ? "selector" : "selectors";
@@ -119,6 +122,7 @@ async function onFlagChange() {
     type: "UPDATE_FEATURE_FLAGS",
     cosmeticEnabled: els.cosmeticToggle.checked,
     antiHijackEnabled: els.hijackToggle.checked,
+    youtubeEnabled: els.youtubeToggle.checked,
     annoyancesEnabled: els.annoyancesToggle.checked
   });
   await refresh();
@@ -126,6 +130,7 @@ async function onFlagChange() {
 
 els.cosmeticToggle.addEventListener("change", onFlagChange);
 els.hijackToggle.addEventListener("change", onFlagChange);
+els.youtubeToggle.addEventListener("change", onFlagChange);
 els.annoyancesToggle.addEventListener("change", onFlagChange);
 
 els.pickerBtn.addEventListener("click", () => {

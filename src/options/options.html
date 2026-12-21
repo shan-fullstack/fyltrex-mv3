@@ -35,8 +35,8 @@
         <span class="stat-lbl">Hidden today</span>
       </div>
       <div class="stat-box">
-        <span class="stat-num" id="statHijackToday">0</span>
-        <span class="stat-lbl">Popups today</span>
+        <span class="stat-num" id="statCustomRules">0</span>
+        <span class="stat-lbl">Custom rules</span>
       </div>
       <div class="stat-box">
         <span class="stat-num" id="statTotal">0</span>
@@ -47,7 +47,7 @@
     <div class="grid-two">
       <section class="panel">
         <h2>Paused sites</h2>
-        <p class="panel-desc">Blocking stays off for these domains.</p>
+        <p class="panel-desc">Scripts and blocking rules stay off for these domains.</p>
         <form class="inline-form" id="allowlistForm">
           <input type="text" id="allowlistInput" placeholder="example.com" required />
           <button type="submit" class="btn primary">Add</button>
@@ -68,7 +68,7 @@
 
     <section class="panel">
       <h2>Saved CSS selectors</h2>
-      <p class="panel-desc">Created via the popup element picker.</p>
+      <p class="panel-desc">Created via the popup element picker and injected via user-origin CSS.</p>
       <ul class="item-list" id="cosmeticItems"></ul>
     </section>
 
@@ -76,7 +76,7 @@
       <div class="panel-head">
         <div>
           <h2>Recent log</h2>
-          <p class="panel-desc">Last 60 events. Network match events only appear in unpacked Developer Mode.</p>
+          <p class="panel-desc">Last 60 events. Network match events only appear in unpacked Developer mode. Silent page guards do not emit logs.</p>
         </div>
         <button type="button" class="btn secondary" id="clearLogsBtn">Clear log</button>
       </div>

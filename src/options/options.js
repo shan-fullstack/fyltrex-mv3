@@ -4,7 +4,7 @@ const els = {
   toast: document.getElementById("toast"),
   statNetworkToday: document.getElementById("statNetworkToday"),
   statCosmeticToday: document.getElementById("statCosmeticToday"),
-  statHijackToday: document.getElementById("statHijackToday"),
+  statCustomRules: document.getElementById("statCustomRules"),
   statTotal: document.getElementById("statTotal"),
   allowlistForm: document.getElementById("allowlistForm"),
   allowlistInput: document.getElementById("allowlistInput"),
@@ -132,7 +132,7 @@ function renderLogs(logs) {
 
     const typeTd = document.createElement("td");
     const badge = document.createElement("span");
-    const safeCat = ["network", "cosmetic", "hijack"].includes(entry.category) ? entry.category : "network";
+    const safeCat = ["network", "cosmetic"].includes(entry.category) ? entry.category : "network";
     badge.className = `badge ${safeCat}`;
     badge.textContent = safeCat;
     typeTd.appendChild(badge);
@@ -158,7 +158,7 @@ async function loadState() {
   currentState = res.state;
   els.statNetworkToday.textContent = formatCompactNumber(currentState.stats.networkToday);
   els.statCosmeticToday.textContent = formatCompactNumber(currentState.stats.cosmeticToday);
-  els.statHijackToday.textContent = formatCompactNumber(currentState.stats.hijackToday);
+  els.statCustomRules.textContent = formatCompactNumber(res.customRuleCount || 0);
   els.statTotal.textContent = formatCompactNumber(currentState.stats.totalAllTime);
 
   renderList(els.allowlistItems, currentState.allowlist, "No paused sites.", async (domain) => {

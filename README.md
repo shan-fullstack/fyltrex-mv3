@@ -1,6 +1,6 @@
 # Fyltrex MV3
 
-Chrome Manifest V3 ad and tracker blocker with no external packages. It uses static and dynamic `declarativeNetRequest` rules for network blocking, CSS injection for cosmetic hiding, and a MAIN-world guard for `window.open` popups and transparent click overlays.
+Chrome Manifest V3 ad and tracker blocker with no external packages. It uses static and dynamic `declarativeNetRequest` rules for network blocking, user-origin CSS injection for cosmetic hiding, silent MAIN-world popup/overlay guards, and YouTube player JSON pruning.
 
 ## Setup
 
@@ -19,16 +19,19 @@ To load it in Chrome:
 
 ## What it includes
 
-- Static rulesets in `rules/ads_trackers.json` (enabled by default) and `rules/annoyances.json` (toggleable in the popup).
-- Per-site allowlist using dynamic `allowAllRequests` rules, plus custom blocked domains from the settings page.
-- Popup element picker to save CSS selectors per domain.
-- Export and import for settings as JSON.
-- Node scripts to generate PNG icons and validate `manifest.json` and rule files.
+- Static rulesets in `rules/ads_trackers.json` (enabled by default), `rules/youtube.json` (scoped to `youtube.com`), and `rules/annoyances.json` (optional).
+- Dynamic content-script registration via `chrome.scripting.registerContentScripts` so paused sites skip script injection.
+- User-origin CSS injection (`chrome.scripting.insertCSS` with `origin: "USER"`) instead of DOM `<style>` tags.
+- WeakMap-based `Function.prototype.toString` masking and WeakSet tracking in MAIN-world scripts without window globals, custom `dataset` attributes, or `window.postMessage` bridges.
+- YouTube JSON pruning for `ytInitialPlayerResponse`, `ytInitialData`, and `/youtubei/v1/*` endpoints.
+- Popup element picker, per-site allowlist, custom blocked domains, and JSON settings backup.
 
 ## Limitations
 
+- Server-side ad insertion (SSAI) and updated anti-adblock checks on platforms like YouTube can still let ads or warnings appear until rules and scripts are updated.
+- Deep runtime inspection (such as checking `Function.prototype.toString` from a fresh iframe or inspecting error stack traces) can still spot patched APIs.
 - Network block counts rely on `onRuleMatchedDebug`, which Chrome only exposes for unpacked extensions loaded in Developer mode.
-- Sites rotate ad domains and popup scripts regularly, so you may still need the element picker or custom domain list on some pages.
+- Silent MAIN-world guards do not send blocked-event counts back to the popup or log.
 
 ## Maintainer
 
