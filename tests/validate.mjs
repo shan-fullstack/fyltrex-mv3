@@ -12,6 +12,12 @@ const DYNAMIC_SCRIPTS = [
   "src/content/cosmetic_filter.js",
   "src/content/youtube_guard.js"
 ];
+
+const EXPECTED_RULE_COUNTS = {
+  ads_trackers: 40,
+  annoyances: 12,
+  youtube: 7
+};
 const PAGE_LEAK_MARKERS = ["__fyltrex", "dataset.fyltrex", "postMessage", "fyltrex-cosmetic-style"];
 const errors = [];
 
@@ -52,28 +58,150 @@ for (const script of DYNAMIC_SCRIPTS) {
 const ruleResources = manifest.declarative_net_request?.rule_resources || [];
 check(ruleResources.length > 0, "no DNR rule_resources found");
 
-for (const res of ruleResources) {
-  check(fs.existsSync(path.resolve(res.path)), `missing ruleset: ${res.path}`);
-  if (!fs.existsSync(path.resolve(res.path))) continue;
-  const rules = readJson(res.path);
-  check(Array.isArray(rules) && rules.length > 0, `empty ruleset: ${res.path}`);
-  const seen = new Set();
-  for (const r of rules) {
-    check(Number.isInteger(r.id) && r.id >= 1, `${res.path}: bad id${r.id}`);
-    check(!seen.has(r.id), `${res.path}: duplicate id${r.id}`);
-    seen.add(r.id);
-    check(Number.isInteger(r.priority) && r.priority >= 1, `${res.path} #${r.id}: bad priority`);
-    check(ACTION_TYPES.has(r.action?.type), `${res.path} #${r.id}: bad action`);
-    const cond = r.condition || {};
-    check(typeof cond.urlFilter === "string" || Array.isArray(cond.requestDomains), `${res.path} #${r.id}: missing match condition`);
-    if (cond.initiatorDomains !== undefined) {
-      check(Array.isArray(cond.initiatorDomains) && cond.initiatorDomains.length > 0, `${res.path} #${r.id}: invalid initiatorDomains`);
-    }
-    for (const rt of cond.resourceTypes || []) check(RESOURCE_TYPES.has(rt), `${res.path} #${r.id}: bad resourceType${rt}`);
-  }
-  console.log(`${res.path}:${rules.length} rules ok`);
+for (const [id, count] of Object.entries(EXPECTED_RULE_COUNTS)) {
+  check(
+    ruleResources.some((res) => res.id === id),
+    `missing expected ruleset: ${id}`
+  );
 }
 
+const rulesetIds = new Set();
+
+for (const res of ruleResources) {
+  const rulesetName = res?.id || res?.path || "unknown ruleset";
+
+  check(
+    typeof res?.id === "string" && res.id.length > 0,
+    `invalid ruleset id: ${rulesetName}`
+  );
+  check(!rulesetIds.has(res?.id), `duplicate ruleset id: ${res?.id}`);
+  rulesetIds.add(res?.id);
+
+  const rulesPath = typeof res?.path === "string" ? res.path : "";
+
+  check(rulesPath.length > 0, `${rulesetName}: missing ruleset path`);
+  if (!rulesPath) continue;
+
+  check(fs.existsSync(path.resolve(rulesPath)), `missing ruleset: ${rulesPath}`);
+  if (!fs.existsSync(path.resolve(rulesPath))) continue;
+
+  const rules = readJson(rulesPath);
+
+  check(Array.isArray(rules) && rules.length > 0, `empty or invalid ruleset: ${rulesPath}`);
+  if (!Array.isArray(rules)) continue;
+
+  if (EXPECTED_RULE_COUNTS[res.id] !== undefined) {
+    check(
+      rules.length === EXPECTED_RULE_COUNTS[res.id],
+      `${rulesPath}: expected ${EXPECTED_RULE_COUNTS[res.id]} rules, found ${rules.length}`
+    );
+  }
+
+  const seen = new Set();
+
+  for (const r of rules) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) {
+      check(false, `${rulesPath}: invalid rule object`);
+      continue;
+    }
+
+    check(Number.isInteger(r.id) && r.id >= 1, `${rulesPath}: bad id ${r.id}`);
+    check(!seen.has(r.id), `${rulesPath}: duplicate id ${r.id}`);
+    seen.add(r.id);
+
+    check(
+      Number.isInteger(r.priority) && r.priority >= 1,
+      `${rulesPath} #${r.id}: bad priority`
+    );
+
+    check(
+      r.action && typeof r.action === "object" && ACTION_TYPES.has(r.action.type),
+      `${rulesPath} #${r.id}: bad action`
+    );
+
+    const cond = r.condition;
+    const validCondition =
+      cond && typeof cond === "object" && !Array.isArray(cond);
+
+    check(validCondition, `${rulesPath} #${r.id}: invalid condition object`);
+    if (!validCondition) continue;
+
+    if (cond.urlFilter !== undefined) {
+      check(
+        typeof cond.urlFilter === "string" && cond.urlFilter.trim().length > 0,
+        `${rulesPath} #${r.id}: invalid urlFilter`
+      );
+    }
+
+    if (cond.requestDomains !== undefined) {
+      check(
+        Array.isArray(cond.requestDomains) &&
+          cond.requestDomains.length > 0 &&
+          cond.requestDomains.every(
+            (domain) => typeof domain === "string" && domain.trim().length > 0
+          ),
+        `${rulesPath} #${r.id}: invalid requestDomains`
+      );
+    }
+
+    const hasUrlFilter =
+      typeof cond.urlFilter === "string" && cond.urlFilter.trim().length > 0;
+    const hasRequestDomains =
+      Array.isArray(cond.requestDomains) &&
+      cond.requestDomains.length > 0 &&
+      cond.requestDomains.every(
+        (domain) => typeof domain === "string" && domain.trim().length > 0
+      );
+
+    check(
+      hasUrlFilter || hasRequestDomains,
+      `${rulesPath} #${r.id}: missing match condition`
+    );
+
+    if (cond.initiatorDomains !== undefined) {
+      const validInitiators =
+        Array.isArray(cond.initiatorDomains) &&
+        cond.initiatorDomains.length > 0 &&
+        cond.initiatorDomains.every(
+          (domain) => typeof domain === "string" && domain.trim().length > 0
+        );
+
+      check(validInitiators, `${rulesPath} #${r.id}: invalid initiatorDomains`);
+
+      if (res.id === "youtube" && validInitiators) {
+        check(
+          cond.initiatorDomains.includes("youtube.com"),
+          `${rulesPath} #${r.id}: missing youtube.com initiatorDomain`
+        );
+      }
+    } else if (res.id === "youtube") {
+      check(false, `${rulesPath} #${r.id}: missing initiatorDomains`);
+    }
+
+    if (cond.resourceTypes !== undefined) {
+      const validResourceTypes =
+        Array.isArray(cond.resourceTypes) && cond.resourceTypes.length > 0;
+
+      check(validResourceTypes, `${rulesPath} #${r.id}: invalid resourceTypes`);
+
+      if (Array.isArray(cond.resourceTypes)) {
+        check(
+          new Set(cond.resourceTypes).size === cond.resourceTypes.length,
+          `${rulesPath} #${r.id}: duplicate resourceTypes`
+        );
+
+        for (const rt of cond.resourceTypes) {
+          check(
+            typeof rt === "string" && RESOURCE_TYPES.has(rt),
+            `${rulesPath} #${r.id}: bad resourceType ${rt}`
+          );
+        }
+      }
+    }
+  }
+
+  console.log(`${rulesPath}:${rules.length} rules ok`);
+}
 if (errors.length > 0) {
   console.error("validation failed:");
   for (const e of errors) console.error(`  ${e}`);
